@@ -76,6 +76,9 @@ with col3:
 
 # ── Generate ─────────────────────────────────────────
 
+tone_map = {"专业": "专业正式", "轻松": "轻松自然"}
+detail_map = {"详细": "每条展开详细说明", "简短": "每条用一句话概括"}
+
 if st.button("生成周报", type="primary", use_container_width=True):
     if not api_key:
         st.error("请在侧边栏填写 API Key")
@@ -84,9 +87,6 @@ if st.button("生成周报", type="primary", use_container_width=True):
     else:
         with st.spinner("生成中..."):
             client = OpenAI(api_key=api_key, base_url=base_url)
-
-            tone_map = {"专业": "专业正式", "轻松": "轻松自然"}
-            detail_map = {"详细": "每条展开详细说明", "简短": "每条用一句话概括"}
 
             system_prompt = (
                 "你是项目经理助理。用户会提供本周工作碎片信息。"
