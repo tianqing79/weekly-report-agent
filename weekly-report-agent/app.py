@@ -5,7 +5,7 @@ from openai import OpenAI
 
 load_dotenv()
 
-st.set_page_config(page_title="AI 周报助手", page_layout="wide")
+st.set_page_config(page_title="AI 周报助手", layout="wide")
 
 import re
 
