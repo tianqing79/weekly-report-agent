@@ -7,6 +7,18 @@ load_dotenv()
 
 st.set_page_config(page_title="AI 周报助手", page_layout="wide")
 
+import re
+
+
+def parse_sections(report: str) -> dict[str, str]:
+    """Parse generated report into three sections."""
+    sections = {"本周完成": "", "下周计划": "", "风险项": ""}
+    pattern = r"##\s*(本周完成|下周计划|风险项)\s*\n(.*?)(?=##\s*(?:本周完成|下周计划|风险项)|\Z)"
+    matches = re.findall(pattern, report, re.DOTALL)
+    for title, body in matches:
+        sections[title] = body.strip()
+    return sections
+
 # ── Sidebar ──────────────────────────────────────────
 
 with st.sidebar:
@@ -121,7 +133,7 @@ if "report" in st.session_state and st.session_state.report:
             label_visibility="collapsed",
         )
 
-        c1, c2, c3 = st.columns(3)
+        c1, c2, c3, c4 = st.columns(4)
         with c1:
             if st.button("保存修改", use_container_width=True):
                 st.session_state.report = edited
@@ -138,6 +150,48 @@ if "report" in st.session_state and st.session_state.report:
             if st.button("重新生成全部", use_container_width=True):
                 del st.session_state.report
                 st.rerun()
+
+        # Per-section regenerate
+        st.divider()
+        st.caption("单栏重生成 — 选择需要重生成的栏位，AI 只重写该部分")
+
+        sec_col1, sec_col2, sec_col3 = st.columns(3)
+        sections = parse_sections(st.session_state.report)
+
+        for col, key, label in [
+            (sec_col1, "本周完成", "本周完成"),
+            (sec_col2, "下周计划", "下周计划"),
+            (sec_col3, "风险项", "风险项"),
+        ]:
+            with col:
+                if st.button(f"重生成「{label}」", use_container_width=True, key=f"regen_{key}"):
+                    client = OpenAI(api_key=api_key, base_url=base_url)
+                    regen_prompt = (
+                        f"以下是周报的「{key}」部分当前内容。请根据上下文改写这部分，"
+                        f"保持相同的 Markdown 格式，语气{tone_map[tone]}，{detail_map[detail]}：\n\n"
+                        f"当前内容：\n{sections.get(key, '（无）')}\n\n"
+                        f"周报其他部分（供参考）：\n{st.session_state.report}"
+                    )
+                    try:
+                        regen_response = client.chat.completions.create(
+                            model=model_name,
+                            messages=[
+                                {"role": "system", "content": "你是项目经理助理。只输出被要求改写的那一栏内容，不要输出其他栏。"},
+                                {"role": "user", "content": regen_prompt},
+                            ],
+                            temperature=0.7,
+                        )
+                        new_section = regen_response.choices[0].message.content
+                        # Replace the target section in the full report
+                        sections[key] = new_section.strip()
+                        st.session_state.report = (
+                            f"## 本周完成\n{sections['本周完成']}\n\n"
+                            f"## 下周计划\n{sections['下周计划']}\n\n"
+                            f"## 风险项\n{sections['风险项']}"
+                        )
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"重生成失败：{e}")
 
     with tab_preview:
         st.markdown(st.session_state.report)
