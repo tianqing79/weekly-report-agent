@@ -165,33 +165,38 @@ if "report" in st.session_state and st.session_state.report:
         ]:
             with col:
                 if st.button(f"重生成「{label}」", use_container_width=True, key=f"regen_{key}"):
-                    client = OpenAI(api_key=api_key, base_url=base_url)
-                    regen_prompt = (
-                        f"以下是周报的「{key}」部分当前内容。请根据上下文改写这部分，"
-                        f"保持相同的 Markdown 格式，语气{tone_map[tone]}，{detail_map[detail]}：\n\n"
-                        f"当前内容：\n{sections.get(key, '（无）')}\n\n"
-                        f"周报其他部分（供参考）：\n{st.session_state.report}"
-                    )
-                    try:
-                        regen_response = client.chat.completions.create(
-                            model=model_name,
-                            messages=[
-                                {"role": "system", "content": "你是项目经理助理。只输出被要求改写的那一栏内容，不要输出其他栏。"},
-                                {"role": "user", "content": regen_prompt},
-                            ],
-                            temperature=0.7,
+                    if not api_key:
+                        st.error("请在侧边栏填写 API Key")
+                    else:
+                        client = OpenAI(api_key=api_key, base_url=base_url)
+                        regen_prompt = (
+                            f"以下是周报的「{key}」部分当前内容。请根据上下文改写这部分，"
+                            f"保持相同的 Markdown 格式，语气{tone_map[tone]}，{detail_map[detail]}：\n\n"
+                            f"当前内容：\n{sections.get(key, '（无）')}\n\n"
+                            f"周报其他部分（供参考）：\n{st.session_state.report}"
                         )
-                        new_section = regen_response.choices[0].message.content
-                        # Replace the target section in the full report
-                        sections[key] = new_section.strip()
-                        st.session_state.report = (
-                            f"## 本周完成\n{sections['本周完成']}\n\n"
-                            f"## 下周计划\n{sections['下周计划']}\n\n"
-                            f"## 风险项\n{sections['风险项']}"
-                        )
-                        st.rerun()
-                    except Exception as e:
-                        st.error(f"重生成失败：{e}")
+                        try:
+                            regen_response = client.chat.completions.create(
+                                model=model_name,
+                                messages=[
+                                    {"role": "system", "content": "你是项目经理助理。只输出被要求改写的那一栏内容（不要输出 ## 标题行，只输出条目内容）。不要输出其他栏。"},
+                                    {"role": "user", "content": regen_prompt},
+                                ],
+                                temperature=0.7,
+                            )
+                            new_section = regen_response.choices[0].message.content
+                            # Strip any leading heading line the model may have included
+                            new_section = re.sub(r"^##\s*[^\n]*\n?", "", new_section.strip())
+                            # Replace the target section in the full report
+                            sections[key] = new_section.strip()
+                            st.session_state.report = (
+                                f"## 本周完成\n{sections['本周完成']}\n\n"
+                                f"## 下周计划\n{sections['下周计划']}\n\n"
+                                f"## 风险项\n{sections['风险项']}"
+                            )
+                            st.rerun()
+                        except Exception as e:
+                            st.error(f"重生成失败：{e}")
 
     with tab_preview:
         st.markdown(st.session_state.report)
