@@ -3,8 +3,6 @@ import os
 from dotenv import load_dotenv
 from openai import OpenAI
 
-load_dotenv()
-
 st.set_page_config(page_title="AI 周报助手", layout="wide")
 
 import re
@@ -19,29 +17,21 @@ def parse_sections(report: str) -> dict[str, str]:
         sections[title] = body.strip()
     return sections
 
+# ── Config ───────────────────────────────────────────
+# Streamlit Cloud → st.secrets; local dev → .env fallback
+try:
+    api_key = st.secrets["API_KEY"]
+    base_url = st.secrets.get("BASE_URL", "https://api.openai.com/v1")
+    model_name = st.secrets.get("MODEL_NAME", "gpt-4o")
+except (FileNotFoundError, KeyError):
+    load_dotenv()
+    api_key = os.getenv("API_KEY", "")
+    base_url = os.getenv("BASE_URL", "https://api.openai.com/v1")
+    model_name = os.getenv("MODEL_NAME", "gpt-4o")
+
 # ── Sidebar ──────────────────────────────────────────
 
 with st.sidebar:
-    st.header("⚙ API 配置")
-    api_key = st.text_input(
-        "API Key",
-        value=os.getenv("API_KEY", ""),
-        type="password",
-        placeholder="sk-...",
-    )
-    base_url = st.text_input(
-        "Base URL",
-        value=os.getenv("BASE_URL", "https://api.openai.com/v1"),
-        placeholder="https://api.openai.com/v1",
-    )
-    model_name = st.text_input(
-        "Model",
-        value=os.getenv("MODEL_NAME", "gpt-4o"),
-        placeholder="gpt-4o",
-    )
-
-    st.divider()
-
     st.header("输出设置")
     tone = st.selectbox("语气", ["专业", "轻松"])
     detail = st.selectbox("长度", ["详细", "简短"])
@@ -81,7 +71,7 @@ detail_map = {"详细": "每条展开详细说明", "简短": "每条用一句�
 
 if st.button("生成周报", type="primary", use_container_width=True):
     if not api_key:
-        st.error("请在侧边栏填写 API Key")
+        st.error("未配置 API Key，请在 .env 文件中设置 API_KEY")
     elif not any([done_input.strip(), plan_input.strip(), risk_input.strip()]):
         st.warning("请至少填写一个栏位")
     else:
@@ -166,7 +156,7 @@ if "report" in st.session_state and st.session_state.report:
             with col:
                 if st.button(f"重生成「{label}」", use_container_width=True, key=f"regen_{key}"):
                     if not api_key:
-                        st.error("请在侧边栏填写 API Key")
+                        st.error("未配置 API Key，请在 .env 文件中设置 API_KEY")
                     else:
                         client = OpenAI(api_key=api_key, base_url=base_url)
                         regen_prompt = (
